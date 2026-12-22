@@ -1,0 +1,8 @@
+{
+  "name": "maestrix",
+  "description": "Maestrix, a personal agent team for Claude Code.",
+  "owner": { "name": "Amit Jha", "url": "https://github.com/Amitjha0" },
+  "plugins": [
+    { "name": "maestrix", "source": "./", "description": "One ask in, verified work out." }
+  ]
+}
