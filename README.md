@@ -15,6 +15,8 @@ In Claude Code:
 /plugin install maestrix@maestrix
 ```
 
+If Claude says the agents are missing right after installing, start a new session.
+
 ## Use
 
 ```

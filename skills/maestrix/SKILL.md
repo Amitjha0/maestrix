@@ -15,7 +15,7 @@ The project's CLAUDE.md, saved memories and approval rules outrank this file. Th
 3. Write in `run.md`:
    - **Ask**: the user's words, verbatim.
    - **Acceptance criteria**: numbered, each observable from outside the code.
-   - **Assumptions**: each one, with the evidence for it.
+   - **Assumptions**: each one, with the evidence for it. When the ask leaves a detail open, build what an ordinary user would expect, not the language or library default. Example: a coupon that expires on 31 December still works all day on 31 December. Documenting a surprising behaviour does not make it acceptable.
    - **Tasks**: 1 to 3, each with goal, files owned, existing pattern to copy, criteria covered, test to add. No file belongs to two tasks.
    - **Mistakes**: empty for now.
 4. Stop for the user once, with all questions together, only if the project's rules require approval before edits or a wrong guess would change what gets built. Otherwise show the criteria and tasks in a few lines and continue.
@@ -38,10 +38,10 @@ A category that cannot apply gets one row saying `N/A` and why.
 ## 5. Judge
 Launch `maestrix-judge` with the run file path and base commit. Ship only on `VERDICT: PASS`.
 
-On a failure from the verifier or judge: confirm it is real and caused by this change, add it to **Mistakes** (what failed, which step missed it, category), send the evidence to a worker, then repeat verify and judge. Allow two repair rounds. After that, stop and tell the user what still fails.
+On a failure from the verifier or judge: confirm it is real and caused by this change, add it to **Mistakes** (what failed, which step should have caught it, category), send the evidence to a worker, then repeat verify and judge. Allow two repair rounds. After that, stop and tell the user what still fails.
 
 ## 6. Learn
-If **Mistakes** has entries, launch `maestrix-mistakes` with the run file path. If it is empty, skip this. When the user later corrects this run's result, add the correction to **Mistakes** and launch it then too.
+First read the **Blocked** section of every agent's report. If an agent kept retrying a refused command, or a refusal left something unchecked, add that to **Mistakes** as a process entry. Then, if **Mistakes** has entries, launch `maestrix-mistakes` with the run file path. If it is empty, skip this. When the user later corrects this run's result, add the correction to **Mistakes** and launch it then too.
 
 ## 7. Report
 In plain words: the verdict and eval count, what changed per file, anything not verified, assumptions made, new lessons saved, and where the change lives (normally uncommitted). Then ask for any commit or push approval the project requires.
