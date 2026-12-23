@@ -40,5 +40,27 @@ if [ "$(pressure)" = 4 ]; then
   echo "[heavy] memory is critical; not run: $*" >&2
   exit 75
 fi
-echo "[heavy] $(date +%T) started, memory level $(pressure): $*" >&2
+# One test run starts a process per core by default, which can fill the memory on
+# its own. Allow one per 2 GB of free memory, from 2 up to half the cores.
+if [ -r /proc/meminfo ]; then
+  free=$(awk '/^MemAvailable/{print int($2/1048576)}' /proc/meminfo)
+else
+  pct=$(memory_pressure -Q 2>/dev/null | awk '/free percentage/{print int($NF)}')
+  free=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 * ${pct:-0} / 100 ))
+fi
+cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+n=$((${free:-0} / 2))
+[ "$n" -gt $((cores / 2)) ] && n=$((cores / 2))
+[ "$n" -lt 2 ] && n=2
+n=${MAESTRIX_WORKERS:-$n}
+export VITEST_MAX_WORKERS="$n" VITEST_MAX_FORKS="$n" VITEST_MAX_THREADS="$n"
+# ponytail: covers "npx jest" and "jest"; for "npm test" with jest the caller adds
+# "-- --maxWorkers=N", since jest has no setting for it in the environment.
+runner=${1##*/}; [ "$runner" = npx ] && runner=${2:-}
+case "$runner:$*" in
+  jest:*--maxWorkers*|jest:*--runInBand*|jest:*" -w"*|jest:*" -i"*) ;;
+  jest:*) set -- "$@" "--maxWorkers=$n" ;;
+esac
+
+echo "[heavy] $(date +%T) started, memory level $(pressure), up to $n test processes: $*" >&2
 exec nice -n 10 "$@"

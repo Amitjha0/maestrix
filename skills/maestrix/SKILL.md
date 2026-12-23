@@ -49,7 +49,7 @@ Show the user the roadmap in short form, then start milestone 1 in the same turn
 
 ## 1. Plan
 1. Read `~/.claude/lessons.md` and apply it. If it does not exist, create it with the title `# Lessons from past runs` and an empty `## Rules` heading. Then read the ask, any linked ticket, the project's rules and the code it touches. Settle what the code can answer yourself.
-2. Create a run file at `.maestrix/<short-name>/run.md` in the project root. In a git repo, add `.maestrix/` to the file printed by `git rev-parse --git-path info/exclude` so it stays out of git; if that is refused, continue and never stage `.maestrix/`. Record the base commit and files already modified (`git status --short`); those edits belong to the user. On a Mac, run `caffeinate -i -t 7200` in the background so the computer does not fall asleep mid-run, and stop that process when you report.
+2. Create a run file at `.maestrix/<short-name>/run.md` in the project root. In a git repo, add `.maestrix/` to the file printed by `git rev-parse --git-path info/exclude` so it stays out of git; if that is refused, continue and never stage `.maestrix/`. Record the base commit and files already modified (`git status --short`); those edits belong to the user. If the work needs a separate checkout or worktree, create it beside the repo, never in a temporary or scratch folder: a restart wipes those, and uncommitted work with them. On a Mac, run `caffeinate -i -t 7200` in the background so the computer does not fall asleep mid-run, and stop that process when you report.
 3. Write in `run.md`:
    - **Ask**: the user's words, verbatim.
    - **Acceptance criteria**: numbered, each observable from outside the code.
@@ -83,11 +83,11 @@ For a feature: what is being built, how it will work, the parts of the code it t
 If later work proves any of this wrong, say so in the report and give the corrected version.
 
 ## 3. Verify
-Full runs only. Two checks happen here, and neither waits for work it does not need:
+Full runs only. Two checks happen here, in this order:
 - **Review**: as soon as a worker finishes, launch two `maestrix-verifier` agents for that task alone, in one message, each told "review only" and given one angle. **Behaviour**: wrong results, behaviour lost by accident, project helpers that should have been used. **Risk**: security, edge cases, and agreement with the other parts and repos. They read the diff and run no tests. Do not hold them until the other workers finish. Wait for both, then send the worker one combined list, so it repairs once.
-- **Verify**: when all workers finish, launch `maestrix-verifier` with the run file path, base commit and how to run the project. Launch one verifier per repo for the full suite and type-check, and at the same time one for each separate user flow, up to the limit below. Give the full suite and type-check of a repo to one of them only, tell each which criteria are its own, and give each its own browser session. Verifiers of the same repo share one dev server: have one start it and give the others its address. Give every verifier the full path of `heavy.sh`.
+- **Verify**: when all workers have finished, their reviews are in and any repair is done, launch `maestrix-verifier` with the run file path, base commit and how to run the project. Launch one verifier per repo for the full suite and type-check, and one for each separate user flow, up to the limit below. A full suite started before the repairs are done has to run again, and it holds up the short tests a repair needs. A flow that needs a dev server or browser starts when the full suites have finished; other flows can start at once. Give the full suite and type-check of a repo to one of them only, tell each which criteria are its own, and give each its own browser session. Verifiers of the same repo share one dev server: have one start it and give the others its address. Give every verifier the full path of `heavy.sh`.
 
-Withhold the workers' claims of success from both. If a repair is still under way when the verifiers start, tell them which files are changing.
+Withhold the workers' claims of success from both. After each worker finishes, save its uncommitted changes, new files included, as a patch in `backup/` beside the run file.
 
 ## 4. Write evals
 The **Evals** table in `run.md` was written during step 1. After verification, fill in how to run each one and add rows for anything new the verifier found, marked `added after verify`. Do not loosen an expected result.
@@ -146,7 +146,7 @@ Every agent works only on the **Scope** in `run.md`: the task and the parts it a
 
 ## Protect the machine
 Agents that read and write code are light. Tests, type-checks, builds and installs are what fill the memory, so any number of agents may think at once but only one heavy job runs at a time.
-- `heavy.sh`, in the same folder as this file, enforces this: `sh <full path>/heavy.sh <command>`. It queues the command behind every other heavy job on the machine, including those of other sessions, and does not start it while memory is critical. You and every agent run each test, type-check, build and install through it, even a short one.
+- `heavy.sh`, in the same folder as this file, enforces this: `sh <full path>/heavy.sh <command>`. It queues the command behind every other heavy job on the machine, including those of other sessions, and does not start it while memory is critical. It also limits how many processes one jest or vitest run starts, by free memory. When jest runs behind another command, such as `npm test`, add `-- --maxWorkers=4` yourself. You and every agent run each test, type-check, build and install through it, even a short one.
 - Exit code 75 means memory was critical and the command did not run. Launch no more agents, stop dev servers and browsers this run started, and try once more. If it happens again, tell the user which check is waiting and that closing some apps will free memory. Never close the user's apps, and never count the check as passed.
-- A dev server never ends, so do not start it through `heavy.sh`. Keep at most one per repo and two in total, and at most two browser sessions at once.
+- A dev server never ends, so do not start it through `heavy.sh`. Before starting one, list the servers already running: the user's count too. Keep at most one new server per repo and two in total, one if the user already has two or more running, and at most two browser sessions at once. Never run a full suite or build while a server started by this run is up. Stop each server as soon as its check is done.
 - If the project sets a stricter limit, use that.

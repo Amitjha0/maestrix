@@ -56,7 +56,7 @@ Small, low-risk tasks take a shorter path: one worker, then the judge.
 - **It sticks to your task and the parts that task affects.** It does not hunt for or fix bugs elsewhere.
 - **It uses more of your Claude limit than a normal prompt**, because several agents work on one ask. Use it for features and real bugs, not one-line edits.
 - **It chooses the number of agents itself, up to 15 at once.** To ask for a number, add it to the request: `use up to 8 agents`.
-- **It is built to go easy on your computer.** Tests, type-checks, builds and installs are queued one at a time through `heavy.sh`, across every Maestrix session, and do not start while memory is critical. This needs `lockf` (macOS) or `flock` (Linux). Without either, commands still run but are not queued.
+- **It is built to go easy on your computer.** Tests, type-checks, builds and installs are queued one at a time through `heavy.sh`, across every Maestrix session, and do not start while memory is critical. Jest and Vitest runs also get fewer processes when free memory is low. This needs `lockf` (macOS) or `flock` (Linux). Without either, commands still run but are not queued.
 - **On a Mac it keeps the computer awake during a run**, for up to two hours.
 - **For a bug, it names the commit and author that introduced it**, taken from your git history.
 - **It writes these besides your code:** run notes in `.maestrix/` in your project, lessons in `~/.claude/lessons.md`, and an empty lock file at `~/.claude/maestrix-heavy.lock`. They stay on your machine.

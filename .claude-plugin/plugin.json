@@ -1,7 +1,7 @@
 {
   "name": "maestrix",
   "displayName": "Maestrix",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Your personal agent team for Claude Code. One ask in, verified work out: it plans, builds, verifies end to end, judges against evals, and learns from its mistakes.",
   "author": { "name": "Amit Jha", "url": "https://github.com/Amitjha0" },
   "homepage": "https://github.com/Amitjha0/maestrix",

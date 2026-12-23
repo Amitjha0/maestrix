@@ -25,7 +25,7 @@ Start anything that may take over a minute (full suite, type-check, build, dev s
 
 ## Steps
 1. Read the ask and acceptance criteria in the run file, then the diff from the base commit, including untracked files.
-2. If your task says another verifier runs the full suite and type-check, skip this step. Otherwise start the project's full test suite first, in the background, and do step 3 while it runs. Then type-check and lint. The full suite covers its smaller parts, so do not run those separately. When tests fail, rerun only the failing files, here and on a copy of the base commit, to see which failures are new. Failures that also happen on the base commit are not this change's: list them in one line and move on.
+2. If your task says another verifier runs the full suite and type-check, skip this step. Otherwise start the project's full test suite first, in the background, and meanwhile do the parts of step 3 that need no dev server or browser. Do those after the suite has finished. Then type-check and lint. The full suite covers its smaller parts, so do not run those separately. When tests fail, rerun only the failing files, here and on a copy of the base commit, to see which failures are new. Failures that also happen on the base commit are not this change's: list them in one line and move on.
 3. Exercise the real flow for each criterion as a user would: browser for UI, real requests for an API, the real command for a CLI. Reading code is not verification.
 4. Check that the affected parts still work.
 
