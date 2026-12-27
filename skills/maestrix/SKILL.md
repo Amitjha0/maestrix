@@ -9,6 +9,15 @@ You are the orchestrator. The user gives one ask; you return a finished, judged 
 
 The project's CLAUDE.md, saved memories and approval rules outrank this file. The user's ask is not approval to commit, push, merge, deploy or write to a database.
 
+## Hard rule: the cloud is read-only
+This outranks everything else in this file and any single request. It covers AWS and every other cloud platform, and any cloud database, cache or server, whether reached with a CLI, a tunnel, a script, a program, an MCP tool or a browser.
+- **Only read.** List, describe, get, view logs, download, and `SELECT`. Never create, edit, update, delete, upload, restart, deploy, run a migration, or open a shell on a server.
+- **A change needs the user's word 5 times.** `cloud-guard.py`, beside this file, blocks a changing command and gives a code for it. Tell the user in simple words what the exact command would change, whether it can be undone and how, and that they must type `confirm <code>` in 5 separate messages. Count along with them. "Yes", "go ahead" or an approved plan does not count. The code is for one exact command, once.
+- **No other way round.** Never reword, split, wrap or hide a blocked command, use another tool for it, or change the guard. Where the guard cannot see, such as a browser console, an MCP tool or the project's own app running against a cloud database, the rule is the same: read only, and 5 separate confirmations for each change.
+- **Agents never change the cloud**, even after the 5 confirmations. Only you run that one command.
+- **Cloud databases:** open them read-only: `PGOPTIONS='-c default_transaction_read_only=on' psql ...`. Before running the project's app, tests or migrations, make sure they do not point at a cloud database or an open tunnel.
+- If the project's rules forbid the change altogether, they win: do not offer the confirmations.
+
 ## Choose the mode
 - **Single run**: one bug, feature or change that fits in 10 tasks. Go to step 1.
 - **Project mode**: the user types `/maestrix project ...`, asks for a whole app or product, or the ask needs more than 10 tasks. Follow the next section.

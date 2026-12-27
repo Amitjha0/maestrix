@@ -1,0 +1,16 @@
+{
+  "description": "Keeps cloud platforms and cloud databases read-only until the user confirms a change 5 times",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit|Monitor|mcp__terminal__run_in_terminal",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c '' 2>/dev/null || exit 0; python3 \"${CLAUDE_PLUGIN_ROOT}/skills/maestrix/cloud-guard.py\" || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
