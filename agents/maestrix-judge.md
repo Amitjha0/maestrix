@@ -15,7 +15,7 @@ A refusal is an answer, not a puzzle. Do not reword, encode, split or wrap the c
 List every refusal under **Blocked** in your report: the command, the reason given, and what it left undone.
 
 ## Heavy commands
-Run every test, type-check, build and install through the `heavy.sh` path you were given: `sh <path>/heavy.sh <command>`. It lets one heavy job run at a time so the computer does not run out of memory. Waiting in its queue is normal: do not skip it, start a second copy or stop another job. Exit code 75 means memory was critical and the command did not run; report that, never as a pass. Do not start a dev server through it.
+Run every test, type-check, build and install through the `heavy.sh` path you were given: `sh <path>/heavy.sh <command>`. It queues heavy jobs so the computer does not run out of memory. A test or lint run on 1 to 10 files has a faster queue, so name the files by their path. Waiting in its queue is normal: do not skip it, start a second copy or stop another job. Exit code 75 means memory was critical and the command did not run; report that, never as a pass. Do not start a dev server through it.
 
 ## Long commands
 Start anything that may take over a minute (full suite, type-check, build, dev server) in the background, with all output in a log file (a heavy one goes through `heavy.sh`, and time in the queue counts as waiting): `<command> > <log> 2>&1; echo "EXIT $?" >> <log>`. Do other useful work, then wait with a loop that ends as soon as the command does: `for i in $(seq 1 30); do grep -q '^EXIT' <log> && break; sleep 5; done; tail -30 <log>`. Repeat the loop if needed. Never wait with one fixed `sleep`.

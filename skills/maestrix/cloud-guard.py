@@ -33,7 +33,7 @@ TOOLS = {  # command: subcommands that only read or only touch this computer
 }
 CLOUD_VERBS = re.compile(r"\b(create|delete|update|set|add|remove|deploy|start|stop|restart|reset|patch|import|insert|cp|mv|rm|rsync|enable|disable|move|resize|run|call|execute|submit|apply|replace|purge|restore|assign|attach|detach|undelete|ssh|scp)\b")
 
-DB_TOOL = re.compile(RUN + r"(psql|mysql|mariadb|mongosh|mongo|redis-cli|valkey-cli|pg_restore|dropdb|createdb|mongorestore|mysqlimport|mysqladmin|prisma|knex|sequelize|sequelize-cli|typeorm|drizzle-kit|flyway|liquibase|alembic)\b([^;|&\n]*)", re.I)
+DB_TOOL = re.compile(RUN + r"(psql|mysql|mariadb|mongosh|mongo|redis-cli|valkey-cli|pg_restore|dropdb|createdb|mongorestore|mysqlimport|mysqladmin|prisma|knex|sequelize|sequelize-cli|typeorm|drizzle-kit|flyway|liquibase|alembic)(?=\s|$)([^;|&\n]*)", re.I)
 REMOTE = re.compile(r"amazonaws\.com|azure\.com|googleapis|cloudsql|neon\.tech|supabase\.co|mongodb\.net|mongodb\+srv", re.I)
 PG_READONLY = re.compile(r"(set\s+(session\s+)?)?default_transaction_read_only\s*(=|to)\s*'?(on|true|1)\b'?", re.I)
 PG_ESCAPE = re.compile(r"\bset\b(?!\s+[-+])|\breset\b|read\s+write|set_config|read_only\s*=\s*(off|false|0)|pg_(terminate|cancel|reload|rotate|switch|create|drop|promote)|\bprogram\b|dblink|\blo_|\\!", re.I)
@@ -76,11 +76,32 @@ def subcommand(args):
     return " ".join(words[i:])
 
 
-def tunnel_open():
-    if "MAESTRIX_TUNNEL" in os.environ:  # for testing
-        return os.environ["MAESTRIX_TUNNEL"] == "1"
+def tunnel_ports():
+    """Local ports of the open tunnels: an empty set means no tunnel, None means a tunnel whose port is not known."""
+    if "MAESTRIX_TUNNEL" in os.environ:  # for testing: 0, 1 or a port
+        t = os.environ["MAESTRIX_TUNNEL"]
+        return set() if t == "0" else None if t == "1" else {t}
     out = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True, timeout=5).stdout
-    return bool(re.search(r"^(\S*/)?(session-manager-plugin|aws\s.*ssm\s+start-session|ssh\s.*-\w*L|cloud[-_]sql[-_]proxy|kubectl\s.*port-forward)", out, re.M))
+    ports = set()
+    for line in out.split("\n"):
+        if re.search(r"^(\S*/)?(session-manager-plugin|aws\s.*ssm\s+start-session|ssh\s.*-\w*L|cloud[-_]sql[-_]proxy|kubectl\s.*port-forward)", line):
+            found = re.findall(r"localPortNumber\W+(\d+)|\s-\w*L\s*(?:[\w.*-]+:)?(\d+):|port-forward\s.*?\s(\d+):\d+", line)
+            if not found:
+                return None
+            ports |= {p for group in found for p in group if p}
+    return ports
+
+
+def on_other_port(tool, args, cmd, ports):
+    """True when the command names a database on this computer that no open tunnel leads to."""
+    default = {"psql": "5432", "dropdb": "5432", "createdb": "5432", "pg_restore": "5432", "mysql": "3306", "mariadb": "3306", "redis-cli": "6379"}.get(tool)
+    if not default or not ports or re.search(r"PGPORT|PGHOST|PGSERVICE|\\\\c", cmd) or any(re.search(rf"(?<!\d){p}(?!\d)", cmd) for p in ports):
+        return False
+    if not re.search(r"(-h\s*|--host[= ]|@)['\"]?(localhost|127\.0\.0\.1)\b", args):
+        return False
+    port = re.search(r"(?:\s-[pP]\s*|--port[= ]|(?:localhost|127\.0\.0\.1):)['\"]?([\d$]\w*)", args)
+    port = port[1] if port else default
+    return port.isdigit() and port not in ports
 
 
 def read(path, cwd):
@@ -144,12 +165,12 @@ def problem(cmd, cwd, depth=0):
         if REMOTE.search(part) and re.search(r"(-X\s*|--request[ =]\s*)['\"]?(PUT|POST|DELETE|PATCH)|\s(-d|-T|-F)\b|--data|--upload-file|--form", part, re.I):
             return "a curl request that sends data to the cloud"
 
-    tunnel = None
+    tunnel = "not looked up"
     def is_tunnel():
         nonlocal tunnel
-        if tunnel is None:
-            tunnel = tunnel_open()
-        return tunnel
+        if tunnel == "not looked up":
+            tunnel = tunnel_ports()
+        return tunnel is None or bool(tunnel)
 
     for m in DB_TOOL.finditer(cmd):
         tool, args = m[1].lower(), m[2]
@@ -157,7 +178,7 @@ def problem(cmd, cwd, depth=0):
         host_hidden = "$" in args and not re.search(r"localhost|127\.0\.0\.1", args)
         if host_hidden and "DATABASE_URL" in cmd:  # taken from the project's own settings: look at the address there
             host_hidden = not re.search(r"^DATABASE_URL=.*@(localhost|127\.0\.0\.1)\b", read(".env", cwd), re.M)
-        if not (REMOTE.search(cmd) or REMOTE.search(env) or host_hidden or is_tunnel()):
+        if not (REMOTE.search(cmd) or REMOTE.search(env) or host_hidden or is_tunnel() and not on_other_port(tool, args, cmd, tunnel)):
             continue  # a local database
         if re.match(r"\s*(--version|--help|-V)\b", args):
             continue
@@ -187,14 +208,23 @@ def problem(cmd, cwd, depth=0):
     if depth < 2:
         for m in RUNNER.finditer(cmd):
             shell = m[1] in ("sh", "bash", "zsh", "source")
-            files = [read(w, cwd) for w in m[2].split()[:6] if re.search(r"\.\w+['\"]?$", w) and not w.endswith(("heavy.sh", "cloud-guard.py"))]
-            if shell:
-                for body in files:
-                    inner = problem(body, cwd, depth + 1)
-                    if inner:
-                        return f"a script that runs: {inner}"
+            if shell:  # the first word is the script; the rest is its input, or the command that heavy.sh runs
+                words, i, text = m[2].split(), 0, False
+                while i < len(words) and re.match(r"[-+]\w", words[i]):
+                    text = text or bool(re.match(r"-\w*c", words[i]))
+                    i += 2 if words[i] in ("-o", "+o", "-O") else 1
+                script = "" if text or i >= len(words) else words[i].strip("'\"")
+                body = "" if script.endswith("heavy.sh") else read(script, cwd) if script else ""
+                rest = " ".join(words[i:] if text else words[i + 1:]).strip("'\"")
+                inner = problem(body, cwd, depth + 1) if body else None
+                if inner:
+                    return f"a script that runs: {inner}"
+                inner = problem(rest, cwd, depth + 1) if rest else None
+                if inner:
+                    return inner
                 continue
-            code = "\n".join([full, *files])
+            files = [read(w, cwd) for w in m[2].split()[:6] if re.search(r"\.\w+['\"]?$", w) and not w.endswith("cloud-guard.py")]
+            code = re.sub(r"['\"][^'\"\s]*/package\.json['\"]", "", "\n".join([full, *files]))  # a version check opens nothing
             if re.search(r"jest|vitest|playwright|eslint|tsc\b", m[2]):
                 continue  # test and lint tools
             if SDK.search(code) and SDK_WRITE.search(code):
